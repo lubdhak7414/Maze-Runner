@@ -12,9 +12,9 @@ WINDOW_WIDTH = 1000
 WINDOW_HEIGHT = 800
 
 # Game Logic
-TILE_SIZE = 40
-MAZE_ROWS = 15
-MAZE_COLS = 15
+TILE_SIZE = 50
+MAZE_ROWS = 21
+MAZE_COLS = 21
 maze_map = []
 treasures = []
 traps = []
@@ -35,13 +35,13 @@ global_rotation = 0
 p1 = {
     'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (1,0,0),
     'win': False, 'dmg': 0, 'explored': set(), 'kills': 0,
-    'ammo': 10, 'max_ammo': 10, 'reload': 0, 'reload_dur': 1.2,
+    'ammo': 10, 'max_ammo': 6, 'reload': 0, 'reload_dur': 1.8,
     'speed_boost': 0, 'slow': 0, 'shield': 0, 'portal_cooldown': 0
 }
 p2 = {
     'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (0,0,1),
     'win': False, 'dmg': 0, 'explored': set(), 'kills': 0,
-    'ammo': 10, 'max_ammo': 10, 'reload': 0, 'reload_dur': 1.2,
+    'ammo': 10, 'max_ammo': 6, 'reload': 0, 'reload_dur': 1.8,
     'speed_boost': 0, 'slow': 0, 'shield': 0, 'portal_cooldown': 0
 }
 current_view_player = None
@@ -99,8 +99,15 @@ def generate_maze():
         if rn<0.05: treasures.append({'p':[px, 10, pz], 'v':100, 'c':(0,1,1)})  # Cyan = 100
         elif rn<0.1: treasures.append({'p':[px, 10, pz], 'v':50, 'c':(1,0.8,0)})  # Gold = 50
         elif rn<0.12: treasures.append({'p':[px, 10, pz], 'v':25, 'c':(0.8,0,0.8)})  # Purple = 25
-        elif rn<0.17: traps.append({'p':[px, 0, pz], 'active':True, 'cooldown':0})
-        elif rn<0.2: enemies.append({'p':[px,10,pz],'d':[1,0,0],'o':[px,pz],'hp':3,'dying':0,'state':'patrol'})
+        elif rn<0.14: traps.append({'p':[px, 0, pz], 'active':True, 'cooldown':0})
+        elif rn<0.2:
+            etype = random.choice(['normal','fast','tank'])
+            if etype == 'fast':
+                enemies.append({'p':[px,10,pz],'d':[1,0,0],'o':[px,pz],'hp':2,'dying':0,'state':'patrol','type':'fast','spd':45})
+            elif etype == 'tank':
+                enemies.append({'p':[px,10,pz],'d':[1,0,0],'o':[px,pz],'hp':5,'dying':0,'state':'patrol','type':'tank','spd':20})
+            else:
+                enemies.append({'p':[px,10,pz],'d':[1,0,0],'o':[px,pz],'hp':3,'dying':0,'state':'patrol','type':'normal','spd':30})
         elif rn<0.25: spiderwebs.append([px, 2, pz])
         elif rn<0.3:
             ptype = random.choice(['speed','shield','ammo','curse'])
@@ -143,6 +150,24 @@ def draw_wire_cube(size):
     glVertex3f(-s, s, s); glVertex3f(-s, s, -s)
     glEnd()
 
+def draw_solid_cube(size):
+    # Draws a solid cube centered at origin using quads
+    s = size / 2.0
+    glBegin(GL_QUADS)
+    # Front
+    glVertex3f(-s, -s, s); glVertex3f(s, -s, s); glVertex3f(s, s, s); glVertex3f(-s, s, s)
+    # Back
+    glVertex3f(-s, -s, -s); glVertex3f(-s, s, -s); glVertex3f(s, s, -s); glVertex3f(s, -s, -s)
+    # Left
+    glVertex3f(-s, -s, -s); glVertex3f(-s, -s, s); glVertex3f(-s, s, s); glVertex3f(-s, s, -s)
+    # Right
+    glVertex3f(s, -s, -s); glVertex3f(s, s, -s); glVertex3f(s, s, s); glVertex3f(s, -s, s)
+    # Top
+    glVertex3f(-s, s, s); glVertex3f(s, s, s); glVertex3f(s, s, -s); glVertex3f(-s, s, -s)
+    # Bottom
+    glVertex3f(-s, -s, s); glVertex3f(-s, -s, -s); glVertex3f(s, -s, -s); glVertex3f(s, -s, s)
+    glEnd()
+
 def draw_spiderweb(x, z):
     # Draws the spiderweb pattern
     glPushMatrix()
@@ -182,7 +207,7 @@ def build_3d_text(char):
     for x, y in pts:
         glPushMatrix()
         glTranslatef(x*1.1, y*1.1, 0) # 1.1 spacing
-        glutSolidCube(1)
+        draw_solid_cube(1)
         glPopMatrix()
     glPopMatrix()
 
@@ -205,11 +230,21 @@ def draw_minimap(p, x, y, s):
             glVertex2f(dx, dy); glVertex2f(dx+cw, dy); glVertex2f(dx+cw, dy+ch); glVertex2f(dx, dy+ch)
     glEnd()
     
-    glPointSize(5); glBegin(GL_POINTS)
-    glColor3f(*p['col']); glVertex2f(x+(p['pos'][0]/TILE_SIZE)*cw, y+s-(p['pos'][2]/TILE_SIZE)*ch)
-    ec, er = int(exit_point[0]/TILE_SIZE), int(exit_point[2]/TILE_SIZE)
-    if (er, ec) in p['explored']: glColor3f(0,1,0); glVertex2f(x+ec*cw+cw/2, y+s-er*ch-ch/2)
+    # Player marker as a small quad
+    mx = x+(p['pos'][0]/TILE_SIZE)*cw; my = y+s-(p['pos'][2]/TILE_SIZE)*ch
+    size = max(2.0, min(4.0, cw*0.2))
+    glColor3f(*p['col'])
+    glBegin(GL_QUADS)
+    glVertex2f(mx-size, my-size); glVertex2f(mx+size, my-size); glVertex2f(mx+size, my+size); glVertex2f(mx-size, my+size)
     glEnd()
+    # Exit marker if explored
+    ec, er = int(exit_point[0]/TILE_SIZE), int(exit_point[2]/TILE_SIZE)
+    if (er, ec) in p['explored']:
+        exm = x+ec*cw+cw/2; eym = y+s-er*ch-ch/2
+        glColor3f(0,1,0)
+        glBegin(GL_QUADS)
+        glVertex2f(exm-size, eym-size); glVertex2f(exm+size, eym-size); glVertex2f(exm+size, eym+size); glVertex2f(exm-size, eym+size)
+        glEnd()
 
     glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW)
     glEnable(GL_DEPTH_TEST)
@@ -277,15 +312,22 @@ def draw_shapes():
         glPushMatrix()
         glTranslatef(p['pos'][0], 0, p['pos'][2])
         glRotatef(p['angle']*180/math.pi+180, 0, 1, 0)
+
+        # Slight glow when shielded to telegraph protection
+        base_col = p['col']
+        if p['shield']>0:
+            glow_col = (min(1, base_col[0]+0.3), min(1, base_col[1]+0.3), min(1, base_col[2]+0.3))
+        else:
+            glow_col = base_col
         
         if not (p['dmg']>0 and int(p['dmg']*10)%2==0):
             # Torso
-            glColor3f(*p['col']); glPushMatrix(); glTranslatef(0, 12, 0); glScalef(12, 14, 8); glutSolidCube(1); glColor3f(1,1,1); draw_wire_cube(1.01); glPopMatrix()
+            glColor3f(*glow_col); glPushMatrix(); glTranslatef(0, 12, 0); glScalef(12, 14, 8); draw_solid_cube(1); glColor3f(1,1,1); draw_wire_cube(1.01); glPopMatrix()
             # Head
-            glPushMatrix(); glTranslatef(0, 24, 0); glColor3f(*p['col']); glutSolidCube(8); glColor3f(1,1,1); draw_wire_cube(8.1)
+            glPushMatrix(); glTranslatef(0, 24, 0); glColor3f(*glow_col); draw_solid_cube(8); glColor3f(1,1,1); draw_wire_cube(8.1)
             # Eyes
-            glColor3f(1,1,0); glPushMatrix(); glTranslatef(-2, 1, -4.1); glutSolidCube(1.5); glPopMatrix()
-            glPushMatrix(); glTranslatef(2, 1, -4.1); glutSolidCube(1.5); glPopMatrix(); glPopMatrix()
+            glColor3f(1,1,0); glPushMatrix(); glTranslatef(-2, 1, -4.1); draw_solid_cube(1.5); glPopMatrix()
+            glPushMatrix(); glTranslatef(2, 1, -4.1); draw_solid_cube(1.5); glPopMatrix(); glPopMatrix()
             # Arms (Cylinders)
             glColor3f(0.5,0.5,0.5); glPushMatrix(); glTranslatef(-8, 12, -4); q=gluNewQuadric(); gluCylinder(q, 2, 2, 10, 8, 2); glPopMatrix()
             glPushMatrix(); glTranslatef(8, 12, -4); q=gluNewQuadric(); gluCylinder(q, 2, 2, 10, 8, 2); glPopMatrix()
@@ -294,7 +336,7 @@ def draw_shapes():
     # 3. Draw Objects
     for t in treasures:
         glPushMatrix(); glTranslatef(t['p'][0], 10, t['p'][2]); glRotatef(global_rotation*3, 0, 1, 0)
-        glColor3f(*t['c']); draw_wire_cube(10); glutSolidCube(5); glPopMatrix()
+        glColor3f(*t['c']); draw_wire_cube(10); draw_solid_cube(5); glPopMatrix()
     for t in traps:
         glPushMatrix(); glTranslatef(t['p'][0], 0, t['p'][2]); glRotatef(-90, 1, 0, 0)
         if t['active']:
@@ -312,9 +354,19 @@ def draw_shapes():
                 glColor3f(0.5, 0, 0)
         else:
             glColor3f(1, 0, 0)
-        q=gluNewQuadric(); gluSphere(q, 6, 8, 8)
+        q=gluNewQuadric()
+        # Size and outer color by type
+        etype = e.get('type','normal')
+        core_r = 6
+        outer_r = 8
+        outer_col = (1,1,0)
+        if etype == 'fast':
+            core_r = 5; outer_r = 7; outer_col = (1,0.3,0)
+        elif etype == 'tank':
+            core_r = 7; outer_r = 10; outer_col = (0.9,0.6,0)
+        gluSphere(q, core_r, 8, 8)
         if e['dying'] <= 0:
-            glColor3f(1, 1, 0); gluSphere(q, 8, 8, 8)
+            glColor3f(*outer_col); gluSphere(q, outer_r, 8, 8)
             # Health indicators
             for i in range(e['hp']):
                 glPushMatrix()
@@ -334,7 +386,7 @@ def draw_shapes():
         elif pu['t']=='shield': glColor3f(0,0.7,1)
         elif pu['t']=='ammo': glColor3f(1,1,0)
         else: glColor3f(0.6,0,0.8)
-        glutSolidCube(6); glColor3f(1,1,1); draw_wire_cube(6.6)
+        draw_solid_cube(6); glColor3f(1,1,1); draw_wire_cube(6.6)
         glPopMatrix()
     
     # Draw Bullets
@@ -342,11 +394,11 @@ def draw_shapes():
         glPushMatrix()
         glTranslatef(b['p'][0], 10, b['p'][2])
         glColor3f(1, 1, 0)
-        glutSolidCube(4)
+        draw_solid_cube(4)
         glPopMatrix()
     
     glPushMatrix(); glTranslatef(exit_point[0], 15, exit_point[2]); glRotatef(global_rotation, 0, 1, 0)
-    glColor3f(0, 1, 0); draw_wire_cube(15); glColor3f(0, 0.5, 0); glutSolidCube(8); glPopMatrix()
+    glColor3f(0, 1, 0); draw_wire_cube(15); glColor3f(0, 0.5, 0); draw_solid_cube(8); glPopMatrix()
 
     # 4. BIG 3D COUNTDOWN
     if game_state == 0 and current_view_player:
@@ -385,7 +437,7 @@ def keyboardListener(key, x, y):
         game_state=0; start_timer=4.0; game_timer=120.0; generate_maze()
         return
 
-    step = 5
+    step = 6
     # Check Spiderweb Slowdown
     for w in spiderwebs:
         if math.hypot(p1['pos'][0]-w[0], p1['pos'][2]-w[2]) < 15: step = 1.5
@@ -405,7 +457,7 @@ def keyboardListener(key, x, y):
         if k == 'd': move_player_step(p1, step, 0)
 
 def specialKeyListener(key, x, y):
-    step = 5
+    step = 6
     # Check Spiderweb Slowdown
     for w in spiderwebs:
         if math.hypot(p2['pos'][0]-w[0], p2['pos'][2]-w[2]) < 15: step = 1.5
@@ -427,12 +479,9 @@ def mouseListener(button, state, x, y):
         
         if shooter:
             if shooter['reload']<=0 and shooter['ammo']>0:
+                # Forward shot only (disallowed functions removed)
                 angle = shooter['angle']
-                bullets.append({
-                    'p': [shooter['pos'][0], 10, shooter['pos'][2]],
-                    'd': [math.sin(angle), math.cos(angle)],
-                    'dist': 0
-                })
+                bullets.append({'p':[shooter['pos'][0],10,shooter['pos'][2]], 'd':[math.sin(angle), math.cos(angle)], 'dist':0})
                 shooter['ammo']-=1
                 if shooter['ammo']<=0:
                     shooter['reload']=shooter['reload_dur']
@@ -457,6 +506,10 @@ def idle():
         if start_timer <= 0: game_state += 1
     elif game_state == 1 or game_state == 4:
         game_timer -= dt
+        # Dynamic difficulty: enemies move faster as time runs out
+        difficulty = 1 + (120 - game_timer) / 120.0
+        if difficulty < 1.0:
+            difficulty = 1.0
         active_player = p1 if game_state == 1 else p2
         passive_player = p2 if active_player == p1 else p1
 
@@ -499,17 +552,61 @@ def idle():
                 else:
                     e['state'] = 'patrol'
 
-            old_x, old_z = e['p'][0], e['p'][2]
-            e['p'][0] += e['d'][0]*30*dt; e['p'][2] += e['d'][2]*30*dt
-            ec, er = int(e['p'][0]/TILE_SIZE), int(e['p'][2]/TILE_SIZE)
-            if not (0<=er<MAZE_ROWS and 0<=ec<MAZE_COLS) or maze_map[er][ec] or math.hypot(e['p'][0]-e['o'][0], e['p'][2]-e['o'][1]) > 80:
-                e['p'][0], e['p'][2] = old_x, old_z
-                e['d'][0]*=-1; e['d'][2]*=-1
+            # Blend in simple repulsion from nearby enemies to avoid overlaps
+            sep_x, sep_z = 0.0, 0.0
+            for o in enemies:
+                if o is e or o.get('dying',0) > 0: continue
+                dx = e['p'][0] - o['p'][0]
+                dz = e['p'][2] - o['p'][2]
+                d = math.hypot(dx, dz)
+                if d > 0 and d < 12:
+                    force = (12 - d) / 12.0
+                    sep_x += (dx / d) * force
+                    sep_z += (dz / d) * force
+
+            # Desired direction including separation
+            dirx = e['d'][0] + sep_x
+            dirz = e['d'][2] + sep_z
+            dn = math.hypot(dirx, dirz)
+            if dn > 0:
+                dirx /= dn; dirz /= dn
+            else:
+                dirx, dirz = e['d'][0], e['d'][2]
+
+            # Movement with axis sliding against walls
+            speed = e.get('spd', 30)
+            nx = e['p'][0] + dirx*speed*difficulty*dt
+            nz = e['p'][2] + dirz*speed*difficulty*dt
+
+            def is_free(px, pz):
+                ec = int(px / TILE_SIZE); er = int(pz / TILE_SIZE)
+                return (0<=er<MAZE_ROWS and 0<=ec<MAZE_COLS and maze_map[er][ec]==0)
+
+            # Allow wider roam when chasing
+            max_roam = 80 if e.get('state','patrol') != 'chase' else 200
+            moved = False
+            if is_free(nx, e['p'][2]) and math.hypot(nx - e['o'][0], e['p'][2] - e['o'][1]) <= max_roam:
+                e['p'][0] = nx; moved = True
+            if is_free(e['p'][0], nz) and math.hypot(e['p'][0] - e['o'][0], nz - e['o'][1]) <= max_roam:
+                e['p'][2] = nz; moved = True
+
+            if not moved:
+                # Bounce with slight random jitter to escape corners
+                bx = -dirx + random.uniform(-0.3, 0.3)
+                bz = -dirz + random.uniform(-0.3, 0.3)
+                bn = math.hypot(bx, bz)
+                if bn > 0:
+                    e['d'][0], e['d'][2] = bx/bn, bz/bn
+                else:
+                    e['d'][0]*=-1; e['d'][2]*=-1
+            else:
+                # Persist updated direction
+                e['d'][0], e['d'][2] = dirx, dirz
 
             if active_player and math.hypot(active_player['pos'][0]-e['p'][0], active_player['pos'][2]-e['p'][2]) < 15 and active_player['dmg']<=0:
                 if active_player['shield']<=0:
-                    active_player['lives']-=1; active_player['dmg']=2.0
-                enemies.remove(e)
+                    active_player['lives']-=1; active_player['dmg']=2.0; game_timer = max(0, game_timer - 5)
+                    enemies.remove(e)
 
         # Bullet movement and collision
         for b in bullets[:]:
@@ -545,8 +642,10 @@ def idle():
                     active_player['score']+=t['v']; treasures.remove(t)
             for t in traps:
                 if t['active'] and math.hypot(active_player['pos'][0]-t['p'][0], active_player['pos'][2]-t['p'][2])<12 and active_player['dmg']<=0:
+                    # Stronger traps: apply slow even if shielded
+                    active_player['slow'] = 3.0
                     if active_player['shield']<=0:
-                        active_player['lives']-=1; active_player['dmg']=2.0
+                        active_player['lives']-=1; active_player['dmg']=2.0; game_timer = max(0, game_timer - 5)
             for pu in powerups[:]:
                 if math.hypot(active_player['pos'][0]-pu['p'][0], active_player['pos'][2]-pu['p'][2])<12:
                     if pu['t']=='speed': active_player['speed_boost']=5.0
@@ -568,6 +667,24 @@ def idle():
                 if active_player==p1: game_state=2
                 else: game_state=5
         
+        # Late-game enemy respawn to keep tension
+        if game_timer < 60 and random.random() < 0.005:
+            open_spots = []
+            for r in range(MAZE_ROWS):
+                for c in range(MAZE_COLS):
+                    if maze_map[r][c] == 0 and not ((r < 4 and c < 4) or (r > MAZE_ROWS-5 and c > MAZE_COLS-5)):
+                        open_spots.append((c, r))
+            if open_spots:
+                sc, sr = random.choice(open_spots)
+                sx, sz = sc*TILE_SIZE+20, sr*TILE_SIZE+20
+                etype = random.choice(['normal','fast','tank'])
+                if etype == 'fast':
+                    enemies.append({'p':[sx,10,sz],'d':[1,0,0],'o':[sx,sz],'hp':2,'dying':0,'state':'patrol','type':'fast','spd':45})
+                elif etype == 'tank':
+                    enemies.append({'p':[sx,10,sz],'d':[1,0,0],'o':[sx,sz],'hp':5,'dying':0,'state':'patrol','type':'tank','spd':20})
+                else:
+                    enemies.append({'p':[sx,10,sz],'d':[1,0,0],'o':[sx,sz],'hp':3,'dying':0,'state':'patrol','type':'normal','spd':30})
+
         if game_state==1 and (game_timer<=0 or p1['lives']<=0): game_state=2
         if game_state==4 and (game_timer<=0 or p2['lives']<=0): game_state=5
     glutPostRedisplay()
@@ -597,24 +714,26 @@ def showScreen():
     glDisable(GL_DEPTH_TEST)
     glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity(); gluOrtho2D(0, WINDOW_WIDTH, 0, WINDOW_HEIGHT)
     glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity()
-    glLineWidth(4); glColor3f(1, 1, 1)
-    glBegin(GL_LINES); glVertex2f(WINDOW_WIDTH/2, 0); glVertex2f(WINDOW_WIDTH/2, WINDOW_HEIGHT); glEnd(); glLineWidth(1)
+    glColor3f(1, 1, 1)
+    glBegin(GL_LINES); glVertex2f(WINDOW_WIDTH/2, 0); glVertex2f(WINDOW_WIDTH/2, WINDOW_HEIGHT); glEnd()
     glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW)
     
-    draw_text(20, 770, f"P1: {p1['score']} | Lives: {p1['lives']} | Kills: {p1['kills']} | Ammo: {p1['ammo']}")
+    p1_reload_txt = " (reloading)" if p1['reload']>0 else ""
+    draw_text(20, 770, f"P1: {p1['score']} | Lives: {p1['lives']} | Kills: {p1['kills']} | Ammo: {p1['ammo']}{p1_reload_txt}")
     p1_effects = []
     if p1['speed_boost']>0: p1_effects.append(f"Speed ({int(p1['speed_boost'])}s)")
     if p1['shield']>0: p1_effects.append(f"Shield ({int(p1['shield'])}s)")
     if p1['slow']>0: p1_effects.append(f"Slow ({int(p1['slow'])}s)")
     if p1_effects: draw_text(20, 740, "Powerups: " + ", ".join(p1_effects))
-    draw_minimap(p1, 20, 20, 140)
-    draw_text(520, 770, f"P2: {p2['score']} | Lives: {p2['lives']} | Kills: {p2['kills']} | Ammo: {p2['ammo']}")
+    draw_minimap(p1, 20, 20, 180)
+    p2_reload_txt = " (reloading)" if p2['reload']>0 else ""
+    draw_text(520, 770, f"P2: {p2['score']} | Lives: {p2['lives']} | Kills: {p2['kills']} | Ammo: {p2['ammo']}{p2_reload_txt}")
     p2_effects = []
     if p2['speed_boost']>0: p2_effects.append(f"Speed ({int(p2['speed_boost'])}s)")
     if p2['shield']>0: p2_effects.append(f"Shield ({int(p2['shield'])}s)")
     if p2['slow']>0: p2_effects.append(f"Slow ({int(p2['slow'])}s)")
     if p2_effects: draw_text(520, 740, "Powerups: " + ", ".join(p2_effects))
-    draw_minimap(p2, WINDOW_WIDTH-160, 20, 140)
+    draw_minimap(p2, WINDOW_WIDTH-200, 20, 180)
     draw_text(480, 750, f"Time: {int(game_timer)}")
     
     if game_state == 2:
