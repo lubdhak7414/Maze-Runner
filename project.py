@@ -23,6 +23,7 @@ traps = []
 enemies = []
 portals = []
 spiderwebs = []
+bullets = []
 exit_point = [0, 0, 0]
 
 game_state = 0  # 0=Countdown, 1=Playing, 2=Game Over
@@ -32,8 +33,8 @@ last_time = 0
 global_rotation = 0
 
 # Player States
-p1 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (1,0,0), 'win': False, 'dmg': 0, 'explored': set()}
-p2 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (0,0,1), 'win': False, 'dmg': 0, 'explored': set()}
+p1 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (1,0,0), 'win': False, 'dmg': 0, 'explored': set(), 'kills': 0}
+p2 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (0,0,1), 'win': False, 'dmg': 0, 'explored': set(), 'kills': 0}
 current_view_player = None
 final_p1_score = 0
 final_p2_score = 0
@@ -64,9 +65,9 @@ def generate_maze():
 
     # If starting P1 turn (or full reset), reset P1. If starting P2 turn, reset P2.
     if game_state <= 2: # P1 Phase
-        p1['pos']=[1.5*TILE_SIZE, 0, 1.5*TILE_SIZE]; p1['angle']=0; p1['lives']=3; p1['score']=0; p1['win']=False; p1['explored']={(1,1)}
+        p1['pos']=[1.5*TILE_SIZE, 0, 1.5*TILE_SIZE]; p1['angle']=0; p1['lives']=3; p1['score']=0; p1['win']=False; p1['explored']={(1,1)}; p1['kills']=0
     else: # P2 Phase
-        p2['pos']=[(MAZE_COLS-1.5)*TILE_SIZE, 0, (MAZE_ROWS-1.5)*TILE_SIZE]; p2['angle']=math.pi; p2['lives']=3; p2['score']=0; p2['win']=False; p2['explored']={(MAZE_ROWS-2, MAZE_COLS-2)}
+        p2['pos']=[(MAZE_COLS-1.5)*TILE_SIZE, 0, (MAZE_ROWS-1.5)*TILE_SIZE]; p2['angle']=math.pi; p2['lives']=3; p2['score']=0; p2['win']=False; p2['explored']={(MAZE_ROWS-2, MAZE_COLS-2)}; p2['kills']=0
 
     treasures.clear(); traps.clear(); enemies.clear(); portals.clear(); spiderwebs.clear(); spots=[]
     for r in range(MAZE_ROWS):
@@ -88,13 +89,14 @@ def generate_maze():
         rn = random.random()
         if rn<0.1: treasures.append([px, 10, pz])
         elif rn<0.15: traps.append([px, 0, pz])
-        elif rn<0.2: enemies.append({'p':[px,10,pz],'d':[1,0,0],'o':[px,pz]})
+        elif rn<0.2: enemies.append({'p':[px,10,pz],'d':[1,0,0],'o':[px,pz],'hp':3,'dying':0})
         elif rn<0.25: spiderwebs.append([px, 2, pz])
 
 def restart_game():
-    global game_state, start_timer, game_timer, final_p1_score, final_p2_score
+    global game_state, start_timer, game_timer, final_p1_score, final_p2_score, bullets
     game_state = 0; start_timer = 4.0; game_timer = 120.0
     final_p1_score = 0; final_p2_score = 0
+    bullets.clear()
     generate_maze()
 
 def move_player_step(p, dx, dz):
@@ -271,12 +273,32 @@ def draw_shapes():
         glColor3f(1, 0, 0); q=gluNewQuadric(); gluCylinder(q, 8, 0, 20, 8, 2); glPopMatrix()
     for e in enemies:
         glPushMatrix(); glTranslatef(e['p'][0], 10, e['p'][2])
-        glColor3f(1, 0, 0); q=gluNewQuadric(); gluSphere(q, 6, 8, 8); glColor3f(1, 1, 0); gluSphere(q, 8, 8, 8); glPopMatrix()
+        if e['dying'] > 0:
+            # Blinking red death animation
+            if int(e['dying']*10) % 2 == 0:
+                glColor3f(1, 0, 0)
+            else:
+                glColor3f(0.5, 0, 0)
+        else:
+            glColor3f(1, 0, 0)
+        q=gluNewQuadric(); gluSphere(q, 6, 8, 8)
+        if e['dying'] <= 0:
+            glColor3f(1, 1, 0); gluSphere(q, 8, 8, 8)
+        glPopMatrix()
     for pt in portals:
         glPushMatrix(); glTranslatef(pt['p'][0], 15, pt['p'][2]); glRotatef(global_rotation*5, 0, 0, 1)
         glColor3f(*pt['c']); q=gluNewQuadric(); gluSphere(q, 8, 10, 10); glPopMatrix()
     for w in spiderwebs:
         draw_spiderweb(w[0], w[2])
+    
+    # Draw Bullets
+    for b in bullets:
+        glPushMatrix()
+        glTranslatef(b['p'][0], 10, b['p'][2])
+        glColor3f(1, 1, 0)
+        glutSolidCube(4)
+        glPopMatrix()
+    
     glPushMatrix(); glTranslatef(exit_point[0], 15, exit_point[2]); glRotatef(global_rotation, 0, 1, 0)
     glColor3f(0, 1, 0); draw_wire_cube(15); glColor3f(0, 0.5, 0); glutSolidCube(8); glPopMatrix()
 
@@ -346,7 +368,21 @@ def specialKeyListener(key, x, y):
         if key == GLUT_KEY_LEFT: move_player_step(p2, -step, 0)
         if key == GLUT_KEY_RIGHT: move_player_step(p2, step, 0)
 
-def mouseListener(button, state, x, y): pass
+def mouseListener(button, state, x, y):
+    if button == GLUT_LEFT_BUTTON and state == GLUT_DOWN:
+        # Determine active player
+        shooter = None
+        if game_state == 1 and p1['lives'] > 0: shooter = p1
+        elif game_state == 4 and p2['lives'] > 0: shooter = p2
+        
+        if shooter:
+            # Create bullet
+            angle = shooter['angle']
+            bullets.append({
+                'p': [shooter['pos'][0], 10, shooter['pos'][2]],
+                'd': [math.sin(angle), math.cos(angle)],
+                'dist': 0
+            })
 
 def setupCamera():
     glMatrixMode(GL_PROJECTION); glLoadIdentity()
@@ -370,12 +406,44 @@ def idle():
             if p['lives'] <= 0: continue
             if p['dmg'] > 0: p['dmg'] -= dt
             for e in enemies[:]:
+                # Update death animation
+                if e['dying'] > 0:
+                    e['dying'] -= dt
+                    if e['dying'] <= 0:
+                        enemies.remove(e)
+                    continue
+                
                 e['p'][0] += e['d'][0]*30*dt; e['p'][2] += e['d'][2]*30*dt
                 ec, er = int(e['p'][0]/TILE_SIZE), int(e['p'][2]/TILE_SIZE)
                 if maze_map[er][ec] or math.hypot(e['p'][0]-e['o'][0], e['p'][2]-e['o'][1]) > 80:
                     e['d'][0]*=-1; e['d'][2]*=-1
                 if math.hypot(p['pos'][0]-e['p'][0], p['pos'][2]-e['p'][2]) < 15 and p['dmg']<=0:
                      p['lives']-=1; p['dmg']=2.0; enemies.remove(e)
+            
+            # Bullet movement and collision
+            for b in bullets[:]:
+                b['p'][0] += b['d'][0] * 200 * dt
+                b['p'][2] += b['d'][1] * 200 * dt
+                b['dist'] += 200 * dt
+                
+                # Remove if too far
+                if b['dist'] > 500:
+                    bullets.remove(b)
+                    continue
+                
+                # Check collision with enemies
+                for e in enemies[:]:
+                    if e['dying'] > 0: continue  # Skip dying enemies
+                    if math.hypot(b['p'][0]-e['p'][0], b['p'][2]-e['p'][2]) < 10:
+                        e['hp'] -= 1
+                        if e['hp'] <= 0:
+                            e['dying'] = 1.0  # Start death animation
+                            # Track kill for active player
+                            if game_state == 1: p1['kills'] += 1
+                            elif game_state == 4: p2['kills'] += 1
+                        if b in bullets:
+                            bullets.remove(b)
+                        break
             
             # Entity collisions only for active player
             active = False
@@ -426,9 +494,9 @@ def showScreen():
     glBegin(GL_LINES); glVertex2f(WINDOW_WIDTH/2, 0); glVertex2f(WINDOW_WIDTH/2, WINDOW_HEIGHT); glEnd(); glLineWidth(1)
     glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW)
     
-    draw_text(20, 770, f"P1: {p1['score']} | Lives: {p1['lives']}")
+    draw_text(20, 770, f"P1: {p1['score']} | Lives: {p1['lives']} | Kills: {p1['kills']}")
     draw_minimap(p1, 20, 20, 140)
-    draw_text(520, 770, f"P2: {p2['score']} | Lives: {p2['lives']}")
+    draw_text(520, 770, f"P2: {p2['score']} | Lives: {p2['lives']} | Kills: {p2['kills']}")
     draw_minimap(p2, WINDOW_WIDTH-160, 20, 140)
     draw_text(480, 750, f"Time: {int(game_timer)}")
     
