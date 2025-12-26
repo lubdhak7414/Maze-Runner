@@ -4,9 +4,9 @@ from OpenGL.GLU import *
 import math
 import random
 
-# ==========================================
+
 # Global Variables
-# ==========================================
+
 camera_pos = (0, 100, 100)
 fovY = 60
 GRID_LENGTH = 600
@@ -36,9 +36,9 @@ p1 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (1, 0.2, 0.2), 
 p2 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (0.2, 0.5, 1), 'win': False, 'dmg': 0, 'explored': set()}
 current_view_player = None
 
-# ==========================================
+
 # Game Logic Functions
-# ==========================================
+
 
 def generate_maze():
     global maze_map, treasures, traps, enemies, portals, exit_point, p1, p2
@@ -102,9 +102,9 @@ def move_player_step(p, dx, dz):
         for nc in range(c-2, c+3):
             if 0<=nr<MAZE_ROWS and 0<=nc<MAZE_COLS: p['explored'].add((nr, nc))
 
-# ==========================================
+
 # Rendering Helpers (Called by draw_shapes)
-# ==========================================
+
 
 def draw_wire_cube(size):
     # Draws a wireframe cube manually
@@ -197,9 +197,9 @@ def draw_minimap(p, x, y, s):
     glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW)
     glEnable(GL_DEPTH_TEST)
 
-# ==========================================
+
 # Template Functions
-# ==========================================
+
 
 def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
     glDisable(GL_DEPTH_TEST)
@@ -234,7 +234,7 @@ def draw_shapes():
                 glColor3f(0, 1, 1); draw_wire_cube(1.01)
                 glPopMatrix()
 
-    # 2. Draw Players (Robot Style)
+    # 2. Draw Players 
     for p in [p1, p2]:
         if p['lives']<=0: continue
         glPushMatrix()
