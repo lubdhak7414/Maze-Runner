@@ -107,7 +107,7 @@ def move_player_step(p, dx, dz):
 # ==========================================
 
 def draw_wire_cube(size):
-    # Manual wireframe cube using glBegin(GL_LINES) - strictly allowed commands only
+    # Draws a wireframe cube manually
     s = size / 2.0
     glBegin(GL_LINES)
     # Front Face
@@ -128,7 +128,7 @@ def draw_wire_cube(size):
     glEnd()
 
 def draw_spiderweb(x, z):
-    # Draw a 2D web on the floor using GL_LINES
+    # Draws the spiderweb pattern
     glPushMatrix()
     glTranslatef(x, 2, z)
     glColor3f(0.8, 0.8, 0.9) # Web Color
@@ -150,7 +150,7 @@ def draw_spiderweb(x, z):
     glPopMatrix()
 
 def build_3d_text(char):
-    # Builds numbers out of glutSolidCube to satisfy "Template Strictness" + "Big Size"
+    # Constructs 3D numbers using cubes
     glPushMatrix()
     glScalef(5, 5, 5) # BIG SCALE
     glColor3f(1, 1, 0) # Yellow
