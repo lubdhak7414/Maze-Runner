@@ -13,8 +13,8 @@ WINDOW_HEIGHT = 800
 
 # Game Logic
 TILE_SIZE = 50
-MAZE_ROWS = 21
-MAZE_COLS = 21
+MAZE_ROWS = 30
+MAZE_COLS = 30
 maze_map = []
 treasures = []
 traps = []
