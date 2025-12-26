@@ -755,7 +755,7 @@ def main():
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH)
     glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT)
     glutInitWindowPosition(0, 0)
-    wind = glutCreateWindow(b"Strict Maze Template")
+    wind = glutCreateWindow(b"3D Maze Runner")
     glEnable(GL_DEPTH_TEST)
     generate_maze()
     glutDisplayFunc(showScreen)
