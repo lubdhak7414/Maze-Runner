@@ -32,9 +32,11 @@ last_time = 0
 global_rotation = 0
 
 # Player States
-p1 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (1, 0.2, 0.2), 'win': False, 'dmg': 0, 'explored': set()}
-p2 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (0.2, 0.5, 1), 'win': False, 'dmg': 0, 'explored': set()}
+p1 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (1,0,0), 'win': False, 'dmg': 0, 'explored': set()}
+p2 = {'pos': [0,0,0], 'angle': 0, 'lives': 3, 'score': 0, 'col': (0,0,1), 'win': False, 'dmg': 0, 'explored': set()}
 current_view_player = None
+final_p1_score = 0
+final_p2_score = 0
 
 
 # Game Logic Functions
@@ -59,8 +61,12 @@ def generate_maze():
     maze_map[1][1]=0; maze_map[1][2]=0; maze_map[2][1]=0
     maze_map[MAZE_ROWS-2][MAZE_COLS-2]=0; maze_map[MAZE_ROWS-2][MAZE_COLS-3]=0; maze_map[MAZE_ROWS-3][MAZE_COLS-2]=0
 
-    p1['pos']=[1.5*TILE_SIZE, 0, 1.5*TILE_SIZE]; p1['angle']=0; p1['lives']=3; p1['score']=0; p1['win']=False; p1['explored']={(1,1)}
-    p2['pos']=[(MAZE_COLS-1.5)*TILE_SIZE, 0, (MAZE_ROWS-1.5)*TILE_SIZE]; p2['angle']=math.pi; p2['lives']=3; p2['score']=0; p2['win']=False; p2['explored']={(MAZE_ROWS-2, MAZE_COLS-2)}
+
+    # If starting P1 turn (or full reset), reset P1. If starting P2 turn, reset P2.
+    if game_state <= 2: # P1 Phase
+        p1['pos']=[1.5*TILE_SIZE, 0, 1.5*TILE_SIZE]; p1['angle']=0; p1['lives']=3; p1['score']=0; p1['win']=False; p1['explored']={(1,1)}
+    else: # P2 Phase
+        p2['pos']=[(MAZE_COLS-1.5)*TILE_SIZE, 0, (MAZE_ROWS-1.5)*TILE_SIZE]; p2['angle']=math.pi; p2['lives']=3; p2['score']=0; p2['win']=False; p2['explored']={(MAZE_ROWS-2, MAZE_COLS-2)}
 
     treasures.clear(); traps.clear(); enemies.clear(); portals.clear(); spiderwebs.clear(); spots=[]
     for r in range(MAZE_ROWS):
@@ -86,8 +92,9 @@ def generate_maze():
         elif rn<0.25: spiderwebs.append([px, 2, pz])
 
 def restart_game():
-    global game_state, start_timer, game_timer
+    global game_state, start_timer, game_timer, final_p1_score, final_p2_score
     game_state = 0; start_timer = 4.0; game_timer = 120.0
+    final_p1_score = 0; final_p2_score = 0
     generate_maze()
 
 def move_player_step(p, dx, dz):
@@ -160,7 +167,8 @@ def build_3d_text(char):
     if char == "3": pts = [(0,2),(1,2),(2,2),(2,1),(1,1),(2,0),(2,-1),(1,-1),(0,-1)]
     elif char == "2": pts = [(0,2),(1,2),(2,2),(2,1),(2,0),(1,0),(0,0),(0,-1),(0,-2),(1,-2),(2,-2)]
     elif char == "1": pts = [(1,2),(1,1),(1,0),(1,-1),(1,-2)]
-    elif char == "GO": pts = [(-1,1),(0,1),(1,1), (-1,0), (1,0), (-1,-1),(0,-1),(1,-1)] 
+    elif char == "GO": pts = [(-1,1),(0,1),(1,1), (-1,0), (1,0), (-1,-1),(0,-1),(1,-1)]
+    elif char == "RDY": pts = [(0,1)] # Placeholder for "Ready" if needed
     
     for x, y in pts:
         glPushMatrix()
@@ -287,6 +295,19 @@ def draw_shapes():
         else: build_3d_text("GO")
         glPopMatrix()
 
+    # P2 Countdown
+    if game_state == 3 and current_view_player == p2:
+        glPushMatrix()
+        p = p2
+        glTranslatef(p['pos'][0], 60, p['pos'][2])
+        glRotatef(global_rotation*2, 0, 1, 0)
+        val = int(start_timer)
+        if val > 3: build_3d_text("3")
+        elif val > 2: build_3d_text("2")
+        elif val > 1: build_3d_text("1")
+        else: build_3d_text("GO")
+        glPopMatrix()
+
 def keyboardListener(key, x, y):
     global game_state, start_timer, game_timer
     try: k = key.decode('utf-8').lower()
@@ -301,6 +322,12 @@ def keyboardListener(key, x, y):
     for w in spiderwebs:
         if math.hypot(p1['pos'][0]-w[0], p1['pos'][2]-w[2]) < 15: step = 1.5
 
+    if game_state == 2:
+        if k == ' ': # SPACE to start P2
+            game_state = 3; start_timer = 4.0; game_timer = 120.0
+            generate_maze()
+            return
+            
     if game_state == 1 and p1['lives'] > 0:
         if k == 'w': move_player_step(p1, 0, -step)
         if k == 's': move_player_step(p1, 0, step)
@@ -313,7 +340,7 @@ def specialKeyListener(key, x, y):
     for w in spiderwebs:
         if math.hypot(p2['pos'][0]-w[0], p2['pos'][2]-w[2]) < 15: step = 1.5
 
-    if game_state == 1 and p2['lives'] > 0:
+    if game_state == 4 and p2['lives'] > 0:
         if key == GLUT_KEY_UP: move_player_step(p2, 0, -step)
         if key == GLUT_KEY_DOWN: move_player_step(p2, 0, step)
         if key == GLUT_KEY_LEFT: move_player_step(p2, -step, 0)
@@ -334,10 +361,10 @@ def idle():
     curr = glutGet(GLUT_ELAPSED_TIME); dt = (curr - last_time) / 1000.0; last_time = curr
     global_rotation += 1
     
-    if game_state == 0:
+    if game_state == 0 or game_state == 3:
         start_timer -= dt
-        if start_timer <= 0: game_state = 1
-    elif game_state == 1:
+        if start_timer <= 0: game_state += 1
+    elif game_state == 1 or game_state == 4:
         game_timer -= dt
         for p in [p1, p2]:
             if p['lives'] <= 0: continue
@@ -349,13 +376,25 @@ def idle():
                     e['d'][0]*=-1; e['d'][2]*=-1
                 if math.hypot(p['pos'][0]-e['p'][0], p['pos'][2]-e['p'][2]) < 15 and p['dmg']<=0:
                      p['lives']-=1; p['dmg']=2.0; enemies.remove(e)
-            for t in treasures[:]:
-                if math.hypot(p['pos'][0]-t[0], p['pos'][2]-t[2])<15: p['score']+=50; treasures.remove(t)
-            for t in traps:
-                if math.hypot(p['pos'][0]-t[0], p['pos'][2]-t[2])<12 and p['dmg']<=0: p['lives']-=1; p['dmg']=2.0
-            if math.hypot(p['pos'][0]-exit_point[0], p['pos'][2]-exit_point[2])<20:
-                p['win']=True; p['score']+=int(game_timer*10); game_state=2
-        if game_timer<=0 or (p1['lives']==0 and p2['lives']==0): game_state=2
+            
+            # Entity collisions only for active player
+            active = False
+            if game_state==1 and p==p1: active=True
+            if game_state==4 and p==p2: active=True
+            
+            if active:
+                for t in treasures[:]:
+                    if math.hypot(p['pos'][0]-t[0], p['pos'][2]-t[2])<15: p['score']+=50; treasures.remove(t)
+                for t in traps:
+                    if math.hypot(p['pos'][0]-t[0], p['pos'][2]-t[2])<12 and p['dmg']<=0: p['lives']-=1; p['dmg']=2.0
+                if math.hypot(p['pos'][0]-exit_point[0], p['pos'][2]-exit_point[2])<20:
+                    p['win']=True; p['score']+=int(game_timer*10); 
+                    if p==p1: game_state=2
+                    else: game_state=5
+        
+        # Timeout or Death
+        if game_state==1 and (game_timer<=0 or p1['lives']<=0): game_state=2
+        if game_state==4 and (game_timer<=0 or p2['lives']<=0): game_state=5
     glutPostRedisplay()
 
 def showScreen():
@@ -363,10 +402,19 @@ def showScreen():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     
     # Left (P1)
-    glViewport(0, 0, int(WINDOW_WIDTH/2), WINDOW_HEIGHT); current_view_player = p1; setupCamera(); draw_shapes()
+    glViewport(0, 0, int(WINDOW_WIDTH/2), WINDOW_HEIGHT)
+    if game_state <= 2: # P1 Turn or Intermission
+        current_view_player = p1; setupCamera(); draw_shapes()
+    else: # P2 Turn (Show P1 score only)
+        glDisable(GL_DEPTH_TEST); draw_text(100, 400, "P1 FINISHED"); draw_text(100, 350, f"SCORE: {p1['score']}"); glEnable(GL_DEPTH_TEST)
+
     # Right (P2)
-    glViewport(int(WINDOW_WIDTH/2), 0, int(WINDOW_WIDTH/2), WINDOW_HEIGHT); current_view_player = p2; setupCamera(); draw_shapes()
-    
+    glViewport(int(WINDOW_WIDTH/2), 0, int(WINDOW_WIDTH/2), WINDOW_HEIGHT)
+    if game_state >= 3: # P2 Turn
+        current_view_player = p2; setupCamera(); draw_shapes()
+    else: # P1 Turn (Waiting)
+        glDisable(GL_DEPTH_TEST); draw_text(int(WINDOW_WIDTH/2)+100, 400, "PLAYER 2 WAITING..."); glEnable(GL_DEPTH_TEST)
+
     # HUD / 2D Overlay
     glViewport(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
     
@@ -385,10 +433,16 @@ def showScreen():
     draw_text(480, 750, f"Time: {int(game_timer)}")
     
     if game_state == 2:
+        draw_text(400, 400, "PLAYER 1 FINISHED")
+        draw_text(380, 370, "PRESS SPACE FOR PLAYER 2")
+
+    if game_state == 5:
         draw_text(450, 400, "GAME OVER")
         res = "DRAW"
-        if p1['win']: res = "P1 WINS!"
-        elif p2['win']: res = "P2 WINS!"
+        if p1['score'] > p2['score']: res = "P1 WINS!"
+        elif p2['score'] > p1['score']: res = "P2 WINS!"
+        elif p1['lives'] > 0 and p2['lives'] <=0: res = "P1 WINS!" # Survival tiebreaker
+        elif p2['lives'] > 0 and p1['lives'] <=0: res = "P2 WINS!"
         draw_text(450, 370, res)
         draw_text(420, 340, "Press R to Restart")
 
