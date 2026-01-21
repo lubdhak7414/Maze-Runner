@@ -1,7 +1,3 @@
-Here is a simple, human-readable `README.md` for your project.
-
-***
-
 # 3D Maze Runner (OpenGL) 🎮
 
 Hi! This is a 3D Maze Runner game I built using Python and OpenGL. It's a retro-style shooter/explorer where two players take turns trying to survive a randomly generated maze, collect treasure, and find the exit.
