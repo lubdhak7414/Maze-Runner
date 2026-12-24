@@ -12,7 +12,7 @@ Hi! This is a 3D Maze Runner game I built using Python and OpenGL. It's a retro-
     ```
 3.  **Run the game**:
     ```bash
-    python main.py
+    python project.py
     ```
 
 ## 🕹️ Controls
