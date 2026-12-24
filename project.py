@@ -13,6 +13,7 @@ WINDOW_HEIGHT = 800
 
 # Game Logic
 TILE_SIZE = 50
+KILL_POINTS = 50
 MAZE_ROWS = 30
 MAZE_COLS = 30
 maze_map = []
@@ -77,7 +78,7 @@ def generate_maze():
         p2['pos']=[(MAZE_COLS-1.5)*TILE_SIZE, 0, (MAZE_ROWS-1.5)*TILE_SIZE]; p2['angle']=math.pi; p2['lives']=3; p2['score']=0; p2['win']=False; p2['explored']={(MAZE_ROWS-2, MAZE_COLS-2)}; p2['kills']=0
         p2['ammo']=p2['max_ammo']; p2['reload']=0; p2['speed_boost']=0; p2['slow']=0; p2['shield']=0; p2['dmg']=0; p2['portal_cooldown']=0
 
-    treasures.clear(); traps.clear(); enemies.clear(); portals.clear(); spiderwebs.clear(); powerups.clear(); spots=[]
+    treasures.clear(); traps.clear(); enemies.clear(); portals.clear(); spiderwebs.clear(); powerups.clear(); bullets.clear(); spots=[]
     for r in range(MAZE_ROWS):
         for c in range(MAZE_COLS):
             if maze_map[r][c]==0:
@@ -407,9 +408,9 @@ def draw_shapes():
         glRotatef(global_rotation*2, 0, 1, 0)
         
         val = int(start_timer)
-        if val > 3: build_3d_text("3")
-        elif val > 2: build_3d_text("2")
-        elif val > 1: build_3d_text("1")
+        if val >= 3: build_3d_text("3")
+        elif val >= 2: build_3d_text("2")
+        elif val >= 1: build_3d_text("1")
         else: build_3d_text("GO")
         glPopMatrix()
 
@@ -420,9 +421,9 @@ def draw_shapes():
         glTranslatef(p['pos'][0], 60, p['pos'][2])
         glRotatef(global_rotation*2, 0, 1, 0)
         val = int(start_timer)
-        if val > 3: build_3d_text("3")
-        elif val > 2: build_3d_text("2")
-        elif val > 1: build_3d_text("1")
+        if val >= 3: build_3d_text("3")
+        elif val >= 2: build_3d_text("2")
+        elif val >= 1: build_3d_text("1")
         else: build_3d_text("GO")
         glPopMatrix()
 
@@ -433,6 +434,8 @@ def keyboardListener(key, x, y):
 
     if k == 'r': 
         game_state=0; start_timer=4.0; game_timer=120.0; generate_maze()
+        # generate_maze only resets player 1 here; clear player 2's last run too
+        p2.update(score=0, kills=0, lives=3, win=False, ammo=p2['max_ammo'], reload=0)
         return
 
     step = 6
@@ -611,7 +614,8 @@ def idle():
             b['p'][0] += b['d'][0] * 200 * dt
             b['p'][2] += b['d'][1] * 200 * dt
             b['dist'] += 200 * dt
-            if b['dist'] > 500:
+            bc, br = int(b['p'][0]/TILE_SIZE), int(b['p'][2]/TILE_SIZE)
+            if b['dist'] > 500 or not (0<=br<MAZE_ROWS and 0<=bc<MAZE_COLS) or maze_map[br][bc]:
                 bullets.remove(b)
                 continue
             hit = False
@@ -621,8 +625,8 @@ def idle():
                     e['hp'] -= 1
                     if e['hp'] <= 0:
                         e['dying'] = 1.0
-                        if game_state == 1: p1['kills'] += 1
-                        elif game_state == 4: p2['kills'] += 1
+                        if game_state == 1: p1['kills'] += 1; p1['score'] += KILL_POINTS
+                        elif game_state == 4: p2['kills'] += 1; p2['score'] += KILL_POINTS
                     if b in bullets: bullets.remove(b)
                     hit = True
                     break
